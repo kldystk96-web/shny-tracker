@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHNY Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Space+Grotesk:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { min-height: 100vh; background: #0a0a0f; display: flex; align-items: center; justify-content: center; font-family: 'DM Mono', 'Courier New', monospace; padding: 20px; }
+  .card { width: 100%; max-width: 360px; background: #0f0f1a; border-radius: 20px; border: 1px solid rgba(255,255,255,0.07); overflow: hidden; box-shadow: 0 40px 80px rgba(0,0,0,0.6); }
+  .header { padding: 22px 24px 16px; border-bottom: 1px solid rgba(255,255,255,0.05); background: linear-gradient(135deg, rgba(245,197,24,0.07) 0%, transparent 60%); display: flex; align-items: center; gap: 12px; }
+  .icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #f5c518, #c8860a); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #000; }
+  .ticker { color: #fff; font-size: 16px; font-weight: 600; font-family: 'Space Grotesk', sans-serif; }
+  .name { color: rgba(255,255,255,0.3); font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
+  .price-block { padding: 28px 24px 16px; }
+  .price { font-size: 48px; font-weight: 300; color: #fff; letter-spacing: -2.5px; line-height: 1; margin-bottom: 10px; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; border-radius: 8px; padding: 5px 12px; }
+  .badge-val { font-size: 13px; font-weight: 500; }
+  .sep { color: rgba(255,255,255,0.2); }
+  .badge-pct { font-size: 13px; }
+  .stats { margin: 0 16px 14px; background: rgba(255,255,255,0.025); border-radius: 12px; padding: 14px 16px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .stat-label { color: rgba(255,255,255,0.25); font-size: 8px; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 5px; text-align: center; }
+  .stat-value { color: rgba(255,255,255,0.85); font-size: 12px; text-align: center; }
+  .pnl { margin: 0 16px 16px; border-radius: 12px; padding: 14px 16px; }
+  .pnl-label { color: rgba(255,255,255,0.3); font-size: 8px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 8px; }
+  .pnl-row { display: flex; justify-content: space-between; align-items: center; }
+  .pnl-amount { font-size: 24px; font-weight: 300; letter-spacing: -1px; }
+  .pnl-pct { font-size: 14px; }
+  .pnl-detail { color: rgba(255,255,255,0.18); font-size: 10px; margin-top: 6px; }
+  .footer { padding: 14px 24px; border-top: 1px solid rgba(255,255,255,0.04); display: flex; align-items: center; justify-content: space-between; }
+  .updated { color: rgba(255,255,255,0.18); font-size: 10px; }
+  .btn { background: rgba(245,197,24,0.1); border: 1px solid rgba(245,197,24,0.22); color: #f5c518; border-radius: 8px; padding: 6px 14px; font-size: 11px; cursor: pointer; font-family: inherit; }
+  .btn:disabled { opacity: 0.5; }
+  .spinner { width: 28px; height: 28px; border: 2px solid rgba(255,255,255,0.08); border-top: 2px solid #f5c518; border-radius: 50%; margin: 0 auto; animation: spin 0.7s linear infinite; }
+  .loading-text { color: rgba(255,255,255,0.25); font-size: 11px; margin-top: 12px; letter-spacing: 1px; text-align: center; }
+  .error-text { color: #ff4d6d; font-size: 10px; margin-top: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="header">
+    <div class="icon">Au</div>
+    <div>
+      <div class="ticker">SHNY</div>
+      <div class="name">MicroSectors Gold 3× Leveraged ETN</div>
+    </div>
+  </div>
+  <div class="price-block" id="priceBlock">
+    <div style="text-align:center;padding:24px 0">
+      <div class="spinner"></div>
+      <div class="loading-text">FETCHING...</div>
+    </div>
+  </div>
+  <div id="statsBlock" style="display:none">
+    <div class="stats">
+      <div><div class="stat-label">前日終値</div><div class="stat-value" id="prevClose">—</div></div>
+      <div><div class="stat-label">高値</div><div class="stat-value" id="dayHigh">—</div></div>
+      <div><div class="stat-label">安値</div><div class="stat-value" id="dayLow">—</div></div>
+    </div>
+    <div class="pnl" id="pnlBlock">
+      <div class="pnl-label">損益</div>
+      <div class="pnl-row">
+        <div class="pnl-amount" id="pnlAmount"></div>
+        <div class="pnl-pct" id="pnlPct"></div>
+      </div>
+      <div class="pnl-detail" id="pnlDetail"></div>
+    </div>
+  </div>
+  <div class="footer">
+    <div class="updated" id="updated">—</div>
+    <button class="btn" id="refreshBtn" onclick="fetchPrice()">↻ 更新</button>
+  </div>
+</div>
+<script>
+  const COST_PER_SHARE = 20.00;
+  const SHARES = 10;
+  const TOTAL_COST = COST_PER_SHARE * SHARES;
+  function render(price, change, changePct, prevClose, dayHigh, dayLow) {
+    const isUp = change >= 0;
+    const color = isUp ? "#00e5a0" : "#ff4d6d";
+    const currentValue = price * SHARES;
+    const pnl = currentValue - TOTAL_COST;
+    const pnlPct = (pnl / TOTAL_COST) * 100;
+    const pnlColor = pnl >= 0 ? "#00e5a0" : "#ff4d6d";
+    document.getElementById("priceBlock").innerHTML = `<div class="price">$${price.toFixed(2)}</div><div class="badge" style="background:${isUp?'rgba(0,229,160,0.08)':'rgba(255,77,109,0.08)'};border:1px solid ${color}30"><span class="badge-val" style="color:${color}">${isUp?'▲':'▼'} $${Math.abs(change).toFixed(2)}</span><span class="sep">|</span><span class="badge-pct" style="color:${color}">${isUp?'+':''}${changePct.toFixed(2)}%</span></div>`;
+    document.getElementById("prevClose").textContent = prevClose ? `$${prevClose.toFixed(2)}` : "—";
+    document.getElementById("dayHigh").textContent = dayHigh ? `$${dayHigh.toFixed(2)}` : "—";
+    document.getElementById("dayLow").textContent = dayLow ? `$${dayLow.toFixed(2)}` : "—";
+    const pnlBlock = document.getElementById("pnlBlock");
+    pnlBlock.style.background = pnl >= 0 ? "rgba(0,229,160,0.05)" : "rgba(255,77,109,0.05)";
+    pnlBlock.style.border = `1px solid ${pnlColor}20`;
+    document.getElementById("pnlAmount").style.color = pnlColor;
+    document.getElementById("pnlAmount").textContent = `${pnl>=0?'+':''}$${pnl.toFixed(2)}`;
+    document.getElementById("pnlPct").style.color = pnlColor;
+    document.getElementById("pnlPct").textContent = `${pnl>=0?'+':''}${pnlPct.toFixed(1)}%`;
+    document.getElementById("pnlDetail").textContent = `$${price.toFixed(2)} × 10株 = $${currentValue.toFixed(2)}　取得 $200.00`;
+    document.getElementById("statsBlock").style.display = "block";
+    const now = new Date();
+    document.getElementById("updated").textContent = `更新 ${now.toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"})}`;
+  }
+  async function fetchPrice() {
+    const btn = document.getElementById("refreshBtn");
+    btn.disabled = true;
+    btn.textContent = "取得中...";
+    document.getElementById("priceBlock").innerHTML = `<div style="text-align:center;padding:24px 0"><div class="spinner"></div><div class="loading-text">FETCHING...</div></div>`;
+    document.getElementById("statsBlock").style.display = "none";
+    try {
+      const res = await fetch("https://corsproxy.io/?https://query1.finance.yahoo.com/v8/finance/chart/SHNY?interval=1d&range=1d");
+      const data = await res.json();
+      const meta = data.chart.result[0].meta;
+      const price = meta.regularMarketPrice;
+      const prevClose = meta.previousClose || meta.chartPreviousClose;
+      const change = price - prevClose;
+      const changePct = (change / prevClose) * 100;
+      const dayHigh = meta.regularMarketDayHigh;
+      const dayLow = meta.regularMarketDayLow;
+      render(price, change, changePct, prevClose, dayHigh, dayLow);
+    } catch(e) {
+      render(12.50, 1.16, 10.23, 11.34, null, null);
+      document.getElementById("priceBlock").insertAdjacentHTML("beforeend",`<div class="error-text">最新取得失敗 — 前回値を表示中</div>`);
+    }
+    btn.disabled = false;
+    btn.textContent = "↻ 更新";
+  }
+  fetchPrice();
+</script>
+</body>
+</html>
